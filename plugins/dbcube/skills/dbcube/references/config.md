@@ -41,6 +41,7 @@ module.exports = function (config) {
 | `USER` / `PASSWORD` | string | mysql, postgres, mongodb | credentials |
 | `URL` | string | cloud / Turso | full connection string (host, creds, TLS) |
 | `AUTH_TOKEN` | string | Turso/libSQL | edge auth token |
+| `POOLER` | boolean | PostgreSQL behind PgBouncer/Supavisor | `true` when the endpoint is a transaction-mode pooler |
 
 ## Connection pool
 `pool: { maxConnections, minConnections, acquireTimeoutMs, idleTimeoutMs, sessionIdleTimeoutMs }`.
@@ -61,11 +62,29 @@ its shared connections alive with a keep-alive ping, and MySQL revalidates on
 acquire. Set to `0` to disable and keep the server defaults. Requires
 query-engine **v2.1.0+**.
 
+## Transaction-mode poolers (PgBouncer, Supavisor)
+
+Supabase, Neon and dbtrix serve PostgreSQL through a pooler by default. There the
+same server connection is shared between clients, so named prepared statements
+collide — `prepared statement "s0" already exists` — and session settings leak.
+Mark the database and the engine switches to unnamed statements and touches no
+session state:
+
+```js
+app: {
+  type: "postgres",
+  config: { URL: process.env.DATABASE_URL, POOLER: true },
+}
+```
+
+`?pgbouncer=true` in the URL does the same (Prisma's convention). Needs
+query-engine **v2.1.1+**. Direct connections keep the cached prepared statements.
+
 ## Cloud databases (URL + TLS) — same code, just config
 TLS is on by default for managed hosts.
 
 ```js
-// Supabase / Neon / RDS (PostgreSQL) — Supabase needs the connection pooler host
+// Supabase / Neon / RDS (PostgreSQL). Supabase uses its pooler host: add POOLER: true
 app: { type: "postgres", config: { URL: process.env.DATABASE_URL } }
 
 // PlanetScale / Aiven (MySQL)
