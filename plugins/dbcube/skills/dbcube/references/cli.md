@@ -73,6 +73,6 @@ RUN npx dbcube update
 - If `dbcube version` shows `embedded engine  missing`, queries go through the TCP daemon
   (slower). Upgrade `@dbcube/cli` to 6.0.0+ and run `npx dbcube update` to fix it.
 - The engine is open source (Apache 2.0): https://github.com/Dbcube/Dbcube
-- Keep it current: `dbcube update` installs the latest engines. v2.1.4 and v2.1.5 are
-  security fixes.
+- Keep it current: `dbcube update` installs the latest engines. v2.1.4, v2.1.5 and
+  v2.1.6 are security fixes.
 - Don't rely on commands not listed here — if unsure, run `dbcube help`.

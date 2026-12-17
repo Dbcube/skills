@@ -36,14 +36,17 @@ a patched engine.
 
 ## 3. Missing values: validate before the query
 
-On SQL engines a condition whose value is `undefined`, `null` or an empty list is
-**silently dropped**, so the query runs without that filter:
+Since **query-engine v2.1.6** (npm 6.0.1), a condition whose value is `undefined`,
+`null` or an empty list **throws**, and an `update()` / `delete()` whose WHERE ends
+up empty throws too. On older engines, SQL databases **silently dropped** it and
+the query ran without that filter. Validate anyway, so users get a clear 400
+instead of a database error:
 
 ```ts
-// ❌ DELETES EVERY ROW when id is missing
+// ❌ before v2.1.6 this DELETED EVERY ROW when id was missing; now it throws
 await db.table("users").where("id", "=", req.body.id).delete();
 
-// ❌ whereIn with [] is skipped: deletes every row of the tenant
+// ❌ before v2.1.6 whereIn with [] was skipped: it deleted every row of the tenant
 await db.table("items").where("tenant", "=", t).whereIn("id", ids).delete();
 
 // ✅
@@ -55,8 +58,11 @@ if (ids.length === 0) return;
 await db.table("items").where("tenant", "=", t).whereIn("id", ids).delete();
 ```
 
-- This applies to reads too: a missing tenant or owner id returns everyone's rows.
-- To match NULL, use `whereNull(col)` / `whereNotNull(col)`, never `where(col, "=", null)`.
+- Old engines dropped it in reads too: a missing tenant or owner id returned everyone's rows.
+- Optional filters: add the condition only when there is a value:
+  `let q = db.table("orders"); if (status) q = q.where("status", "=", status);`
+- To match NULL, use `whereNull(col)` / `whereNotNull(col)`. On MongoDB,
+  `where(col, "=", null)` is allowed and matches null or missing fields.
 - Before any `update()` or `delete()`, make sure every value is defined and every list is non-empty.
 
 ## 4. MongoDB: check types, not only presence
@@ -73,9 +79,9 @@ if (typeof body.token !== "string") throw new Error("invalid token");
 ```
 
 v2.1.5 rejects operators in values and in column names. It still accepts the typed
-values the engine returns, so `where("_id", "=", row._id)` works. Keep the type
-check anyway, above all for the conflict keys of `upsert()` and for `raw()`: both
-send a command document in which an object still acts as an operator.
+values the engine returns, so `where("_id", "=", row._id)` works. npm 6.0.1 also
+compares the conflict keys of `upsert()` literally. Keep the type check anyway, above
+all for `raw()`: its command document is sent as it is.
 
 ## 5. `raw()`: when and how
 
@@ -140,4 +146,4 @@ await db.raw("SELECT * FROM users WHERE LOWER(email) = LOWER(?)", [email]);
 4. On MongoDB, is every value from a request checked by type?
 5. Does every query on user data filter by owner or tenant?
 6. Does `update()` / `insert()` receive chosen fields instead of the whole body?
-7. Is the query-engine v2.1.5 or newer?
+7. Is the query-engine v2.1.6 or newer, and npm 6.0.1 or newer?
