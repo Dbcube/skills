@@ -30,7 +30,14 @@ db.table('users').distinct().select(['status']).get();
 .whereNotNull('email')
 ```
 Operators: `=` `!=` `<>` `>` `<` `>=` `<=` `LIKE` `NOT LIKE` `IN` `NOT IN`
-`BETWEEN` `NOT BETWEEN`, plus `IS NULL` / `IS NOT NULL` (2-arg).
+`BETWEEN` `NOT BETWEEN`, plus `IS NULL` / `IS NOT NULL` (2-arg). Any other operator
+matches no rows (an error on MongoDB).
+
+- The column is a **name** (`col` or `table.col`), always quoted since query-engine
+  v2.1.4. An expression such as `LOWER(email)` is an unknown-column error: use `raw()`.
+- ⚠️ On SQL engines a value of `undefined`, `null` or `[]` **drops the condition**, so
+  the query runs without it, even in `update()` and `delete()`. Validate first; use
+  `whereNull()` for NULL. See `best-practices.md`.
 
 ### Order / limit / joins
 ```ts
@@ -39,6 +46,8 @@ Operators: `=` `!=` `<>` `>` `<` `>=` `<=` `LIKE` `NOT LIKE` `IN` `NOT IN`
 db.table('orders').join('users', 'orders.user_id', '=', 'users.id')
   .select(['orders.product', 'users.name']).get();   // SQL engines
 ```
+The join operator is one of `=` `!=` `<>` `>` `<` `>=` `<=`. Table aliases are not
+supported in `table()` or `join()`: use `raw()`.
 
 ## Aggregations (run immediately → return a value; NOT chainable)
 ```ts
@@ -54,9 +63,13 @@ Grouped:
 await db.table('users')
   .selectRaw(['status', 'COUNT(*) AS n'])
   .groupBy('status')
-  .having('n', '>', 0)
+  .having('COUNT(*)', '>', 5)     // not the alias: PostgreSQL rejects it in HAVING
+  .orderBy('n', 'DESC')           // the alias works here
   .get();
 ```
+`having()` accepts a column or a plain aggregate: `COUNT(*)`, `SUM(orders.total)`,
+`COUNT(DISTINCT user_id)`. `select()`, `selectRaw()` and the column of an aggregate are
+written into the SQL as they are: never build them from request input.
 
 ## Pagination & large datasets
 ```ts
@@ -116,7 +129,8 @@ await db.table('users').with('orders', { table:'orders', foreignKey:'user_id', t
 
 ## Raw
 ```ts
-// SQL — ALWAYS bind params with ?, never interpolate values
+// SQL — ALWAYS bind values, never interpolate them. ? and $1 both work on every SQL
+// engine since query-engine v2.1.3; use one style per query. In a transaction: trx.raw()
 const rows = await db.raw('SELECT name, age FROM users WHERE age > ? AND status = ?', [30, 'active']);
 await db.raw('CREATE INDEX IF NOT EXISTS idx_users_status ON users(status)');
 const typed = await db.raw<{ status: string; n: number }>('SELECT status, COUNT(*) AS n FROM users GROUP BY status');
@@ -124,6 +138,8 @@ const typed = await db.raw<{ status: string; n: number }>('SELECT status, COUNT(
 // MongoDB — raw is a JSON command document
 const res = await mongo.raw(JSON.stringify({ find: 'users', filter: { age: { $gt: 30 } }, sort: { age: -1 } }));
 ```
+Use `raw()` only for what the builder cannot say. A table or column name cannot be a
+parameter: pick it from an allowlist. All the rules are in `best-practices.md`.
 
 ## TypeScript
 `npx dbcube generate` writes `dbcube/types/index.ts`. Then `db.table<User>('users')`
@@ -133,3 +149,7 @@ flows the row type through the whole chain; `insert` takes `Partial<T>`;
 ## MongoDB notes
 Same builder API. No autoincrement → provide ids yourself. `LIKE` becomes an
 anchored case-insensitive regex. Transactions require a replica set.
+
+Since query-engine v2.1.5, operators (`$where`, `{ $ne: null }`, `{ $regex: … }`) are
+rejected in column names and values. For those queries use the builder's operators or
+`raw()`. Typed values from a row (`row._id`) still work in the next `where()`.

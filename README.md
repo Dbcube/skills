@@ -55,8 +55,30 @@ skills/
             ├── config.md               # connection config, pools, cloud/TLS
             ├── query-builder.md        # every read/write/aggregation/relation
             ├── cube-files.md           # .table/.seeder/.alter/.trigger syntax
-            └── cli.md                  # every CLI command + workflows
+            ├── cli.md                  # every CLI command + workflows
+            ├── ai.md                   # vector columns, semantic search, RAG
+            └── best-practices.md       # security, raw(), review checklist
 ```
+
+## Updates
+
+Each time it is used, the skill checks the version published in this repo. If there
+is a newer one, Claude updates the plugin with Claude Code's own commands and tells
+you. The only request is a download of `plugin.json` from GitHub; it sends nothing
+about your project. To update by hand:
+
+```bash
+claude plugin marketplace update dbcube
+claude plugin update dbcube@dbcube
+```
+
+Versions before 6.1.0 do not check by themselves: update once by hand. A copy made
+by hand in `.claude/skills/` is never overwritten; you are only told about the new
+version.
+
+**Publishing a version:** change the number in `marketplace.json` (twice),
+`plugin.json` and the "Skill version" line of `SKILL.md`. They must match, or the
+skill will try to update every time.
 
 ## Verify it loaded
 
