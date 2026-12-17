@@ -18,7 +18,7 @@ and **Turso**). This skill encodes the *real* API — follow it exactly; do not
 invent methods (a previous audit found large amounts of hallucinated API in the
 wild).
 
-**Skill version: 6.1.0**
+**Skill version: 6.2.0**
 
 ## Step 0 — check the skill version (every time, before anything else)
 
@@ -48,8 +48,9 @@ If the check fails (no network, a denied permission), say so briefly and go on w
 this version. Never block the task on it, and never update by any other route.
 
 Then look at the project's versions with `npx dbcube version`. If the
-**query-engine is older than v2.1.5**, tell the user: v2.1.4 fixes SQL injection
-through column names, and v2.1.5 fixes operator injection on MongoDB. Suggest
+**query-engine is older than v2.1.6**, tell the user: v2.1.4 fixes SQL injection
+through column names, v2.1.5 fixes operator injection on MongoDB, and v2.1.6 stops
+a `where` without a value from being dropped (it could empty a table). Suggest
 `npx dbcube update`, but ask before running it: it changes their project.
 
 ## Detect a Dbcube project
@@ -77,10 +78,10 @@ input, any `raw()`, or any `update()` / `delete()`. In short:
    aggregate, or the text of `raw()`. They are written into the SQL as they are.
 2. **Allowlist every column, sort direction and operator** that comes from a
    request, even though the engine quotes columns since v2.1.4.
-3. **Check values before filtering.** On SQL engines a `where` whose value is
-   `undefined`, `null` or `[]` is silently dropped:
-   `where("id", "=", undefined).delete()` **deletes the whole table**.
-   For NULL use `whereNull()`.
+3. **Check values before filtering.** Since query-engine v2.1.6 (npm 6.0.1) a
+   `where` whose value is `undefined`, `null` or `[]` throws. On older engines it
+   was silently dropped: `where("id", "=", undefined).delete()` **deleted the whole
+   table**. Add optional filters only when there is a value; for NULL use `whereNull()`.
 4. **On MongoDB check the type** of request values (`typeof x === "string"`): an
    object such as `{ "$ne": null }` is an operator on engines before v2.1.5.
 5. **`where()`, `orderBy()` and `groupBy()` take column names, not expressions.**

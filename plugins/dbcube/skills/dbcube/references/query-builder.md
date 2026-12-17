@@ -35,9 +35,10 @@ matches no rows (an error on MongoDB).
 
 - The column is a **name** (`col` or `table.col`), always quoted since query-engine
   v2.1.4. An expression such as `LOWER(email)` is an unknown-column error: use `raw()`.
-- ⚠️ On SQL engines a value of `undefined`, `null` or `[]` **drops the condition**, so
-  the query runs without it, even in `update()` and `delete()`. Validate first; use
-  `whereNull()` for NULL. See `best-practices.md`.
+- A value of `undefined`, `null` or `[]` **throws** since query-engine v2.1.6 (npm
+  6.0.1), and so do `whereIn(col, [])` and an incomplete `whereBetween`. On older
+  engines the condition was dropped, even in `update()` and `delete()`. Add optional
+  filters only when there is a value; use `whereNull()` for NULL. See `best-practices.md`.
 
 ### Order / limit / joins
 ```ts
