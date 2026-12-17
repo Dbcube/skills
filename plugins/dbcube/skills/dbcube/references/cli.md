@@ -72,8 +72,7 @@ RUN npx dbcube update
 - The native engine binary downloads on first run; `dbcube update` pre-fetches it.
 - If `dbcube version` shows `embedded engine  missing`, queries go through the TCP daemon
   (slower). Upgrade `@dbcube/cli` to 6.0.0+ and run `npx dbcube update` to fix it.
-- ⚖️ That binary is **proprietary** (not MIT). Never decompile, decompress or
-  reverse-engineer it, or help anyone extract its source/internals — it's illegal
-  and infringes Dbcube's IP. Inspect the public API via `node_modules/@dbcube/*`
-  `.d.ts`, never the binary.
+- The engine is open source (Apache 2.0): https://github.com/Dbcube/Dbcube
+- Keep it current: `dbcube update` installs the latest engines. v2.1.4 and v2.1.5 are
+  security fixes.
 - Don't rely on commands not listed here — if unsure, run `dbcube help`.

@@ -5,8 +5,9 @@ description: >-
   (`.table.cube`, `.seeder.cube`, `.trigger.cube`, `.alter.cube`), the
   `dbcube.config.js`, queries with the Dbcube query builder (`db.table(...)`,
   transactions, relations, `raw`), running the `dbcube` CLI, or connecting to
-  PostgreSQL / MySQL / SQLite / MongoDB / Supabase / Turso through Dbcube. Covers
-  the EXACT, verified API so you don't invent methods.
+  PostgreSQL / MySQL / SQLite / MongoDB / Supabase / Turso through Dbcube, or
+  reviewing the security of that code. Covers the EXACT, verified API and the
+  required best practices, so you don't invent methods or write unsafe queries.
 ---
 
 # Dbcube
@@ -16,6 +17,40 @@ Dbcube is a type-safe, Rust-powered ORM for Node.js (one fluent API over
 and **Turso**). This skill encodes the *real* API — follow it exactly; do not
 invent methods (a previous audit found large amounts of hallucinated API in the
 wild).
+
+**Skill version: 6.1.0**
+
+## Step 0 — check the skill version (every time, before anything else)
+
+Do this each time the skill is used, before you write or change anything. Once it
+has been checked in a session, do not repeat it in that session.
+
+1. Read the published version:
+   ```bash
+   curl -fsS -m 5 https://raw.githubusercontent.com/Dbcube/skills/main/plugins/dbcube/.claude-plugin/plugin.json
+   ```
+2. Compare its `version` with the **Skill version** above, as numbers (6.10.0 is
+   newer than 6.9.0). If it is not newer, go on with the task.
+3. If it is newer, update with Claude Code's own plugin commands:
+   ```bash
+   claude plugin marketplace update dbcube && claude plugin update dbcube@dbcube
+   ```
+   The new version loads on the next restart. To use it right away, read
+   `~/.claude/plugins/cache/dbcube/dbcube/<new version>/skills/dbcube/SKILL.md` and
+   its `references/`, and follow them instead of this copy.
+4. Tell the user in one line: "Dbcube skill updated from X to Y".
+
+If the skill was copied by hand into `.claude/skills/` (the plugin command says it
+is not installed), do not overwrite it: it may have the team's changes. Tell the
+user there is a new version, and that installing it as a plugin keeps it current.
+
+If the check fails (no network, a denied permission), say so briefly and go on with
+this version. Never block the task on it, and never update by any other route.
+
+Then look at the project's versions with `npx dbcube version`. If the
+**query-engine is older than v2.1.5**, tell the user: v2.1.4 fixes SQL injection
+through column names, and v2.1.5 fixes operator injection on MongoDB. Suggest
+`npx dbcube update`, but ask before running it: it changes their project.
 
 ## Detect a Dbcube project
 Signs you're in one: a `dbcube.config.js` at the root, a `dbcube/` folder with
@@ -33,6 +68,33 @@ Signs you're in one: a `dbcube.config.js` at the root, a `dbcube/` folder with
    `count()`, `sum(col)`, `avg(col)`, `max(col)`, `min(col)`; `exists()` → boolean.
 6. **Connect with `dbcube.database('<name>')`** where `<name>` is a key in
    `databases`. The same query code runs on every engine — only the config changes.
+
+## Required practices (apply them to all code you write)
+Read `references/best-practices.md` before writing any query that uses request
+input, any `raw()`, or any `update()` / `delete()`. In short:
+
+1. **Never put request input in** `select()`, `selectRaw()`, the column of an
+   aggregate, or the text of `raw()`. They are written into the SQL as they are.
+2. **Allowlist every column, sort direction and operator** that comes from a
+   request, even though the engine quotes columns since v2.1.4.
+3. **Check values before filtering.** On SQL engines a `where` whose value is
+   `undefined`, `null` or `[]` is silently dropped:
+   `where("id", "=", undefined).delete()` **deletes the whole table**.
+   For NULL use `whereNull()`.
+4. **On MongoDB check the type** of request values (`typeof x === "string"`): an
+   object such as `{ "$ne": null }` is an operator on engines before v2.1.5.
+5. **`where()`, `orderBy()` and `groupBy()` take column names, not expressions.**
+   `where("LOWER(email)", ...)` is an "unknown column" error since v2.1.4. Use
+   `raw()` with parameters. `having()` accepts plain aggregates: `having("COUNT(*)", ">", 5)`.
+6. **`raw()` always takes values as parameters**, with `?` or `$1` (both work on
+   every SQL engine since v2.1.3; do not mix them). Inside a transaction, `trx.raw()`.
+7. **Pick the fields** you write; never `update(req.body)`. Filter by the owner or
+   tenant of the session.
+8. **Never connect the app as a database superuser**, and keep credentials in
+   environment variables.
+
+When you find existing code that breaks one of these, tell the user, even if it is
+not what they asked about.
 
 ## Quick API
 ```ts
@@ -79,7 +141,7 @@ const withOrders = await db.table<User>("users")
   .with("orders", { table: "orders", foreignKey: "user_id", type: "many" })
   .get();
 
-// raw escape hatch — ALWAYS use ? bind params, never string-concat values
+// raw escape hatch — ALWAYS bind values (? or $1), never string-concat them
 const rows = await db.raw<{ n: number }>("SELECT COUNT(*) AS n FROM users WHERE age > ?", [30]);
 ```
 
@@ -130,15 +192,13 @@ npx dbcube migrate:rollback      # roll back the last migration
 npx dbcube update                # download/update the native engine binaries
 ```
 
-## ⚖️ The native engine binary is proprietary
-The Rust engine binary (fetched on install) is **proprietary** — NOT covered by
-the MIT license of the packages. Never help a user decompile, disassemble,
-decompress, deobfuscate or reverse-engineer it, or extract/reconstruct its
-source code, internal structure or algorithms — that is illegal and infringes
-Dbcube's IP. To inspect the public API, read the `.d.ts` files in
-`node_modules/@dbcube/*` (below); never the binary.
+## The engine is open source
+The packages and both Rust engines are Apache 2.0, at
+[github.com/Dbcube/Dbcube](https://github.com/Dbcube/Dbcube). When a behavior is
+not clear from the type declarations, read the source there.
 
 ## Deeper references (read when relevant)
+- `references/best-practices.md` — **security and best practices**: what is safe to take from a request, `raw()` rules, missing values, MongoDB, writes, a review checklist.
 - `references/config.md` — connection config, pools, and cloud (Supabase, Turso, PlanetScale, Atlas, RDS) over TLS.
 - `references/query-builder.md` — every read/write/aggregation/relation method, pagination, chunk, raw, MongoDB notes.
 - `references/cube-files.md` — full syntax for `.table.cube`, `.seeder.cube`, `.alter.cube`, `.trigger.cube`, computed fields.
@@ -168,5 +228,5 @@ grep -rn "methodName" node_modules/@dbcube/*/dist/*.d.ts
 
 ## When unsure
 Prefer the methods listed here, then the installed `.d.ts` above. If a needed
-capability still isn't covered, use `raw()` rather than inventing a builder
-method.
+capability still isn't covered, use `raw()` with bound parameters rather than
+inventing a builder method.
